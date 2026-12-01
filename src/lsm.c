@@ -18,3 +18,31 @@ void initLSMTree(LSMTree *tree) {
     printf("LSM Tree initialized successfully!\n");
 }
 
+
+int insertRecord(LSMTree *tree, int key, int value) {
+
+    // Check if the key already exists in MemTable
+    for (int i = 0; i < tree->memtable.size; i++) {
+
+        if (tree->memtable.records[i].key == key) {
+            tree->memtable.records[i].value = value;
+            return 1;
+        }
+    }
+
+    // Check if MemTable is full
+    if (tree->memtable.size >= MEMTABLE_CAPACITY) {
+        printf("MemTable is full!\n");
+        return 0;
+    }
+
+    // Insert new record
+    int i = tree->memtable.size;
+
+    tree->memtable.records[i].key = key;
+    tree->memtable.records[i].value = value;
+
+    tree->memtable.size++;
+
+    return 1;
+}
