@@ -46,3 +46,17 @@ int insertRecord(LSMTree *tree, int key, int value) {
 
     return 1;
 }
+    //search
+int searchRecord(LSMTree *tree, int key, int *value) {
+
+    for (int i = 0; i < tree->memtable.size; i++) {
+
+        if (tree->memtable.records[i].key == key) {
+
+            *value = tree->memtable.records[i].value;
+            return 1;
+        }
+    }
+
+    return 0;
+}

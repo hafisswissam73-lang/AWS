@@ -3,6 +3,7 @@
 
 int main() {
     LSMTree tree;
+    int value;
 
     initLSMTree(&tree);
 
@@ -23,6 +24,19 @@ int main() {
 
     printf("Updated value: %d\n", tree.memtable.records[0].value);
     printf("Number of records after update: %d\n", tree.memtable.size);
+
+    // Search
+    if (searchRecord(&tree, 1, &value)) {
+        printf("Key found! Value = %d\n", value);
+    } else {
+        printf("Key not found!\n");
+    }
+
+    if (searchRecord(&tree, 3, &value)) {
+        printf("Key found! Value = %d\n", value);
+    } else {
+        printf("Key not found!\n");
+    }
 
     return 0;
 }
