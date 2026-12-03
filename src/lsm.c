@@ -5,7 +5,7 @@
 #include "../include/lsm.h"
 
 // Initialize the LSM Tree
-void initLSMTree(LSMTree *tree) {
+void initLSMTree(LSMTree *tree) { 
     tree->memtable.size = 0;
     tree->levelCount = 0;
 
@@ -56,7 +56,7 @@ int searchRecord(LSMTree *tree, int key, int *value) {
     return 0;
 }
 
-// Sort MemTable by key using Bubble Sort
+// Sort MemTable by key using Bubble Sort (nrtbo memtable 3la hsab key)
 void sortMemTable(MemTable *memtable) {
 
     Record temp;
@@ -76,4 +76,28 @@ void sortMemTable(MemTable *memtable) {
 }
 void flushMemTable(LSMTree *tree) {
 
+
+void flushMemTable(LSMTree *tree) {
+
+    // 1. Check if MemTable is empty
+    if (tree->memtable.size == 0) {
+        printf("MemTable is empty! Nothing to flush.\n");
+        return;
+    }
+
+    // 2. Check if all levels are occupied
+    if (tree->levelCount >= MAX_LEVELS) {
+        printf("Maximum number of levels reached!\n");
+        return;
+    }
+
+    // 3. Sort MemTable before writing
+    sortMemTable(&tree->memtable);
+// 4. Generate SSTable filename
+    char filename[100];
+
+    snprintf(filename, sizeof(filename),
+             "sstable_%d.dat", tree->levelCount);
+
+}
 }
