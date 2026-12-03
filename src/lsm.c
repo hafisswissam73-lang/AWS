@@ -93,11 +93,54 @@ void flushMemTable(LSMTree *tree) {
 
     // 3. Sort MemTable before writing
     sortMemTable(&tree->memtable);
-// 4. Generate SSTable filename
+   // 4. Generate SSTable filename
     char filename[100];
 
     snprintf(filename, sizeof(filename),
              "sstable_%d.dat", tree->levelCount);
+         // 5. Open file for writing
+    FILE *file = fopen(filename, "w");
 
+    if (file == NULL) {
+        printf("Error: Cannot create SSTable file!\n");
+        return;
+    }
+     
+// 6. Write records into SSTable
+    int success = 1;
+
+    for (int i = 0; i < tree->memtable.size; i++) {
+
+        if (fprintf(file, "%d %d\n",
+                    tree->memtable.records[i].key,
+                    tree->memtable.records[i].value) < 0) {
+            success = 0;
+            break;
+        }
+    }
+
+    // 7. Close the file
+    if (fclose(file) != 0) {
+        success = 0;
+    }
+
+    if (!success) {
+        printf("Error while writing SSTable!\n");
+        return;
+    }
+
+    // 8. Update SSTable metadata
+    strcpy(tree->levels[tree->levelCount].filename, filename);
+
+    tree->levels[tree->levelCount].recordCount =
+        tree->memtable.size;
+
+    tree->levelCount++;
+
+    // 9. Clear MemTable after successful flush
+    tree->memtable.size = 0;
+
+    printf("MemTable flushed successfully!\n");
+    printf("SSTable created: %s\n", filename);
 }
 }
