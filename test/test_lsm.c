@@ -37,6 +37,19 @@ int main() {
     } else {
         printf("Key not found!\n");
     }
+// Test Sorting
+insertRecord(&tree, 30, 300);
+insertRecord(&tree, 10, 100);
+insertRecord(&tree, 20, 200);
 
+sortMemTable(&tree.memtable);
+
+printf("\nRecords after sorting:\n");
+
+for (int i = 0; i < tree.memtable.size; i++) {
+    printf("Key = %d, Value = %d\n",
+           tree.memtable.records[i].key,
+           tree.memtable.records[i].value);
+}
     return 0;
 }
