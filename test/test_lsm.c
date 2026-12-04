@@ -1,3 +1,4 @@
+
 #include <stdio.h>
 #include "../include/lsm.h"
 
@@ -7,25 +8,17 @@ int main() {
 
     initLSMTree(&tree);
 
+    // Test insertion
     insertRecord(&tree, 1, 100);
     insertRecord(&tree, 2, 200);
+    insertRecord(&tree, 3, 300);
+    insertRecord(&tree, 4, 400);
+    insertRecord(&tree, 5, 500);
+    insertRecord(&tree, 6, 600);
 
     printf("Number of records: %d\n", tree.memtable.size);
 
-    printf("Record 1: key = %d, value = %d\n",
-           tree.memtable.records[0].key,
-           tree.memtable.records[0].value);
-
-    printf("Record 2: key = %d, value = %d\n",
-           tree.memtable.records[1].key,
-           tree.memtable.records[1].value);
-
-    insertRecord(&tree, 1, 500);
-
-    printf("Updated value: %d\n", tree.memtable.records[0].value);
-    printf("Number of records after update: %d\n", tree.memtable.size);
-
-    // Search
+    // Test search
     if (searchRecord(&tree, 1, &value)) {
         printf("Key found! Value = %d\n", value);
     } else {
@@ -37,19 +30,30 @@ int main() {
     } else {
         printf("Key not found!\n");
     }
-// Test Sorting
-insertRecord(&tree, 30, 300);
-insertRecord(&tree, 10, 100);
-insertRecord(&tree, 20, 200);
 
-sortMemTable(&tree.memtable);
+    if (searchRecord(&tree, 10, &value)) {
+        printf("Key found! Value = %d\n", value);
+    } else {
+        printf("Key not found!\n");
+    }
 
-printf("\nRecords after sorting:\n");
+    // Test update
+    insertRecord(&tree, 1, 500);
 
-for (int i = 0; i < tree.memtable.size; i++) {
-    printf("Key = %d, Value = %d\n",
-           tree.memtable.records[i].key,
-           tree.memtable.records[i].value);
-}
+    if (searchRecord(&tree, 1, &value)) {
+        printf("Updated value = %d\n", value);
+    }
+
+    printf("Number of records after update: %d\n",
+           tree.memtable.size);
+
+    // Test Flush
+    flushMemTable(&tree);
+
+    printf("Number of records after flush: %d\n",
+           tree.memtable.size);
+
+    freeLSMTree(&tree);
+
     return 0;
 }

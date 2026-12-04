@@ -4,8 +4,50 @@
 #include <string.h>
 #include "../include/lsm.h"
 
-// Initialize the LSM Tree
-void initLSMTree(LSMTree *tree) { 
+// Create a new B-Tree node
+BTreeNode *createNode(int leaf) {
+    BTreeNode *node = malloc(sizeof(BTreeNode));
+
+    if (node == NULL) {
+        return NULL;
+    }
+
+    node->n = 0;
+    node->leaf = leaf;
+
+    for (int i = 0; i < MAX_CHILDREN; i++) {
+        node->children[i] = NULL;
+    }
+
+    return node;
+}
+
+// Search inside B-Tree
+BTreeNode *searchBTree(BTreeNode *node, int key) {
+    if (node == NULL) {
+        return NULL;
+    }
+
+    int i = 0;
+
+    while (i < node->n && key > node->keys[i]) {
+        i++;
+    }
+
+    if (i < node->n && key == node->keys[i]) {
+        return node;
+    }
+
+    if (node->leaf) {
+        return NULL;
+    }
+
+    return searchBTree(node->children[i], key);
+}
+
+// Initialize LSM Tree
+void initLSMTree(LSMTree *tree) {
+    tree->memtable.root = NULL;
     tree->memtable.size = 0;
     tree->levelCount = 0;
 
@@ -18,37 +60,152 @@ void initLSMTree(LSMTree *tree) {
     printf("LSM Tree initialized successfully!\n");
 }
 
-// Insert a record
-int insertRecord(LSMTree *tree, int key, int value) {
+// Split a full child
+void splitChild(BTreeNode *parent, int index) {
+    BTreeNode *y = parent->children[index];
+    BTreeNode *z = createNode(y->leaf);
 
-    for (int i = 0; i < tree->memtable.size; i++) {
-        if (tree->memtable.records[i].key == key) {
-            tree->memtable.records[i].value = value;
-            return 1;
+    if (z == NULL) {
+        return;
+    }
+
+    z->n = T - 1;
+
+    for (int j = 0; j < T - 1; j++) {
+        z->keys[j] = y->keys[j + T];
+        z->values[j] = y->values[j + T];
+    }
+
+    if (!y->leaf) {
+        for (int j = 0; j < T; j++) {
+            z->children[j] = y->children[j + T];
+            y->children[j + T] = NULL;
         }
     }
 
-    if (tree->memtable.size >= MEMTABLE_CAPACITY) {
-        printf("MemTable is full!\n");
-        return 0;
+    y->n = T - 1;
+
+    for (int j = parent->n; j >= index + 1; j--) {
+        parent->children[j + 1] = parent->children[j];
     }
 
-    int i = tree->memtable.size;
+    parent->children[index + 1] = z;
 
-    tree->memtable.records[i].key = key;
-    tree->memtable.records[i].value = value;
+    for (int j = parent->n - 1; j >= index; j--) {
+        parent->keys[j + 1] = parent->keys[j];
+        parent->values[j + 1] = parent->values[j];
+    }
+
+    parent->keys[index] = y->keys[T - 1];
+    parent->values[index] = y->values[T - 1];
+
+    parent->n++;
+}
+
+// Insert into a non-full node
+void insertNonFull(BTreeNode *node, int key, int value) {
+    int i = node->n - 1;
+
+    if (node->leaf) {
+        while (i >= 0 && key < node->keys[i]) {
+            node->keys[i + 1] = node->keys[i];
+            node->values[i + 1] = node->values[i];
+            i--;
+        }
+
+        node->keys[i + 1] = key;
+        node->values[i + 1] = value;
+        node->n++;
+    } else {
+        while (i >= 0 && key < node->keys[i]) {
+            i--;
+        }
+
+        i++;
+
+        if (node->children[i]->n == MAX_KEYS) {
+            splitChild(node, i);
+
+            if (key > node->keys[i]) {
+                i++;
+            }
+        }
+
+        insertNonFull(node->children[i], key, value);
+    }
+}
+
+// Insert a record
+int insertRecord(LSMTree *tree, int key, int value) {
+
+    // Check if key already exists
+    BTreeNode *found = searchBTree(tree->memtable.root, key);
+
+    if (found != NULL) {
+        for (int i = 0; i < found->n; i++) {
+            if (found->keys[i] == key) {
+                found->values[i] = value;
+                return 1;
+            }
+        }
+    }
+
+    // If B-Tree is empty
+    if (tree->memtable.root == NULL) {
+        tree->memtable.root = createNode(1);
+
+        if (tree->memtable.root == NULL) {
+            return 0;
+        }
+
+        tree->memtable.root->keys[0] = key;
+        tree->memtable.root->values[0] = value;
+        tree->memtable.root->n = 1;
+
+        tree->memtable.size++;
+        return 1;
+    }
+
+    BTreeNode *root = tree->memtable.root;
+
+    // If root is full
+    if (root->n == MAX_KEYS) {
+        BTreeNode *newRoot = createNode(0);
+
+        if (newRoot == NULL) {
+            return 0;
+        }
+
+        newRoot->children[0] = root;
+
+        splitChild(newRoot, 0);
+
+        if (key > newRoot->keys[0]) {
+            insertNonFull(newRoot->children[1], key, value);
+        } else {
+            insertNonFull(newRoot->children[0], key, value);
+        }
+
+        tree->memtable.root = newRoot;
+    } else {
+        insertNonFull(root, key, value);
+    }
 
     tree->memtable.size++;
-
     return 1;
 }
 
 // Search in MemTable
 int searchRecord(LSMTree *tree, int key, int *value) {
+    BTreeNode *found = searchBTree(tree->memtable.root, key);
 
-    for (int i = 0; i < tree->memtable.size; i++) {
-        if (tree->memtable.records[i].key == key) {
-            *value = tree->memtable.records[i].value;
+    if (found == NULL) {
+        return 0;
+    }
+
+    for (int i = 0; i < found->n; i++) {
+        if (found->keys[i] == key) {
+            *value = found->values[i];
             return 1;
         }
     }
@@ -56,70 +213,77 @@ int searchRecord(LSMTree *tree, int key, int *value) {
     return 0;
 }
 
-// Sort MemTable by key using Bubble Sort (nrtbo memtable 3la hsab key)
-void sortMemTable(MemTable *memtable) {
+// Write B-Tree records in sorted order
+int writeInOrder(BTreeNode *node, FILE *file) {
+    if (node == NULL) {
+        return 1;
+    }
 
-    Record temp;
-
-    for (int i = 0; i < memtable->size - 1; i++) {
-        for (int j = 0; j < memtable->size - i - 1; j++) {
-
-            if (memtable->records[j].key >
-                memtable->records[j + 1].key) {
-
-                temp = memtable->records[j];
-                memtable->records[j] = memtable->records[j + 1];
-                memtable->records[j + 1] = temp;
+    for (int i = 0; i < node->n; i++) {
+        if (!node->leaf) {
+            if (!writeInOrder(node->children[i], file)) {
+                return 0;
             }
         }
+
+        if (fprintf(file, "%d %d\n",
+                    node->keys[i],
+                    node->values[i]) < 0) {
+            return 0;
+        }
     }
+
+    if (!node->leaf) {
+        if (!writeInOrder(node->children[node->n], file)) {
+            return 0;
+        }
+    }
+
+    return 1;
 }
+
+// Free B-Tree nodes
+void freeBTree(BTreeNode *node) {
+    if (node == NULL) {
+        return;
+    }
+
+    if (!node->leaf) {
+        for (int i = 0; i <= node->n; i++) {
+            freeBTree(node->children[i]);
+        }
+    }
+
+    free(node);
+}
+
+// Flush MemTable into SSTable
 void flushMemTable(LSMTree *tree) {
 
-
-void flushMemTable(LSMTree *tree) {
-
-    // 1. Check if MemTable is empty
-    if (tree->memtable.size == 0) {
+    if (tree->memtable.root == NULL) {
         printf("MemTable is empty! Nothing to flush.\n");
         return;
     }
 
-    // 2. Check if all levels are occupied
     if (tree->levelCount >= MAX_LEVELS) {
         printf("Maximum number of levels reached!\n");
         return;
     }
 
-    // 3. Sort MemTable before writing
-    sortMemTable(&tree->memtable);
-   // 4. Generate SSTable filename
     char filename[100];
 
     snprintf(filename, sizeof(filename),
              "sstable_%d.dat", tree->levelCount);
-         // 5. Open file for writing
+
     FILE *file = fopen(filename, "w");
 
     if (file == NULL) {
         printf("Error: Cannot create SSTable file!\n");
         return;
     }
-     
-// 6. Write records into SSTable
-    int success = 1;
 
-    for (int i = 0; i < tree->memtable.size; i++) {
+    int success = writeInOrder(tree->memtable.root, file);
 
-        if (fprintf(file, "%d %d\n",
-                    tree->memtable.records[i].key,
-                    tree->memtable.records[i].value) < 0) {
-            success = 0;
-            break;
-        }
-    }
-
-    // 7. Close the file
     if (fclose(file) != 0) {
         success = 0;
     }
@@ -129,7 +293,6 @@ void flushMemTable(LSMTree *tree) {
         return;
     }
 
-    // 8. Update SSTable metadata
     strcpy(tree->levels[tree->levelCount].filename, filename);
 
     tree->levels[tree->levelCount].recordCount =
@@ -137,10 +300,21 @@ void flushMemTable(LSMTree *tree) {
 
     tree->levelCount++;
 
-    // 9. Clear MemTable after successful flush
+    // Clear MemTable after successful flush
+    freeBTree(tree->memtable.root);
+    tree->memtable.root = NULL;
     tree->memtable.size = 0;
 
     printf("MemTable flushed successfully!\n");
     printf("SSTable created: %s\n", filename);
 }
+
+// Free LSM Tree memory
+void freeLSMTree(LSMTree *tree) {
+    freeBTree(tree->memtable.root);
+
+    tree->memtable.root = NULL;
+    tree->memtable.size = 0;
+
+    printf("LSM Tree memory freed successfully!\n");
 }

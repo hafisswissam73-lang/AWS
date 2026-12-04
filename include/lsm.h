@@ -2,44 +2,45 @@
 #ifndef LSM_H
 #define LSM_H
 
-#define MEMTABLE_CAPACITY 100              //on stocke dans disque si memtable est saturee
-#define MAX_LEVELS 4                      //4 etage dant disque 
+#define MAX_LEVELS 4
+#define T 3
+#define MAX_KEYS (2 * T - 1)
+#define MAX_CHILDREN (2 * T)
 
-// Structure representing one record
-typedef struct {                          //donner contient key et value
-    int key;
-    int value;
-} Record;
+// B-Tree Node
+typedef struct BTreeNode {
+    int keys[MAX_KEYS];
+    int values[MAX_KEYS];
+    struct BTreeNode *children[MAX_CHILDREN];
+    int n;
+    int leaf;
+} BTreeNode;
 
-// MemTable structure
+// MemTable using B-Tree
 typedef struct {
-    Record records[MEMTABLE_CAPACITY];
+    BTreeNode *root;
     int size;
 } MemTable;
 
 // SSTable structure
 typedef struct {
-    char filename[100]; 
+    char filename[100];
     int level;
-    int recordCount; // combien de keyvalues compose
+    int recordCount;
 } SSTable;
 
 // Main LSM Tree structure
 typedef struct {
     MemTable memtable;
     SSTable levels[MAX_LEVELS];
-    int levelCount; 
+    int levelCount;
 } LSMTree;
-
-
 
 // Function declarations
 void initLSMTree(LSMTree *tree);
 int insertRecord(LSMTree *tree, int key, int value);
 int searchRecord(LSMTree *tree, int key, int *value);
-void sortMemTable(MemTable *memtable);
 void flushMemTable(LSMTree *tree);
 void freeLSMTree(LSMTree *tree);
 
 #endif
-  
