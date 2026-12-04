@@ -135,7 +135,7 @@ void insertNonFull(BTreeNode *node, int key, int value) {
     }
 }
 
-// Insert a record
+// Insert a record into MemTable
 int insertRecord(LSMTree *tree, int key, int value) {
 
     // Check if key already exists
@@ -150,6 +150,16 @@ int insertRecord(LSMTree *tree, int key, int value) {
         }
     }
 
+    // Flush if MemTable is already full
+    if (tree->memtable.size >= MEMTABLE_CAPACITY) {
+        flushMemTable(tree);
+
+        if (tree->memtable.size >= MEMTABLE_CAPACITY) {
+            printf("MemTable is full! Cannot insert.\n");
+            return 0;
+        }
+    }
+
     // If B-Tree is empty
     if (tree->memtable.root == NULL) {
         tree->memtable.root = createNode(1);
@@ -161,37 +171,44 @@ int insertRecord(LSMTree *tree, int key, int value) {
         tree->memtable.root->keys[0] = key;
         tree->memtable.root->values[0] = value;
         tree->memtable.root->n = 1;
-
-        tree->memtable.size++;
-        return 1;
     }
 
-    BTreeNode *root = tree->memtable.root;
+    else {
+        BTreeNode *root = tree->memtable.root;
 
-    // If root is full
-    if (root->n == MAX_KEYS) {
-        BTreeNode *newRoot = createNode(0);
+        // If root is full
+        if (root->n == MAX_KEYS) {
+            BTreeNode *newRoot = createNode(0);
 
-        if (newRoot == NULL) {
-            return 0;
+            if (newRoot == NULL) {
+                return 0;
+            }
+
+            newRoot->children[0] = root;
+
+            splitChild(newRoot, 0);
+
+            if (key > newRoot->keys[0]) {
+                insertNonFull(newRoot->children[1], key, value);
+            } else {
+                insertNonFull(newRoot->children[0], key, value);
+            }
+
+            tree->memtable.root = newRoot;
         }
 
-        newRoot->children[0] = root;
-
-        splitChild(newRoot, 0);
-
-        if (key > newRoot->keys[0]) {
-            insertNonFull(newRoot->children[1], key, value);
-        } else {
-            insertNonFull(newRoot->children[0], key, value);
+        else {
+            insertNonFull(root, key, value);
         }
-
-        tree->memtable.root = newRoot;
-    } else {
-        insertNonFull(root, key, value);
     }
 
     tree->memtable.size++;
+
+    // Automatic flush when MemTable reaches capacity
+    if (tree->memtable.size >= MEMTABLE_CAPACITY) {
+        flushMemTable(tree);
+    }
+
     return 1;
 }
 

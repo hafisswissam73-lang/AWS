@@ -1,7 +1,7 @@
 
 #ifndef LSM_H
 #define LSM_H
-
+#define MEMTABLE_CAPACITY 100
 #define MAX_LEVELS 4
 #define T 3
 #define MAX_KEYS (2 * T - 1)

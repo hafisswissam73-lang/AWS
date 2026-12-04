@@ -47,12 +47,23 @@ int main() {
     printf("Number of records after update: %d\n",
            tree.memtable.size);
 
-    // Test Flush
-    flushMemTable(&tree);
+    // Test automatic flush
+    printf("\nTesting automatic flush...\n");
 
-    printf("Number of records after flush: %d\n",
+    for (int i = 7; i <= 100; i++) {
+        insertRecord(&tree, i, i * 100);
+    }
+
+    printf("MemTable size after 100 records: %d\n",
            tree.memtable.size);
 
+    printf("Number of SSTables: %d\n", tree.levelCount);
+
+    if (tree.memtable.root == NULL) {
+        printf("Automatic flush successful!\n");
+    }
+
+    // Free memory
     freeLSMTree(&tree);
 
     return 0;
