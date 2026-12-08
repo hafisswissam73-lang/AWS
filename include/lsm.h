@@ -11,6 +11,7 @@
 typedef struct BTreeNode {
     int keys[MAX_KEYS];
     int values[MAX_KEYS];
+    int deleted[MAX_KEYS];  // 0 = normal, 1 = Tombstone
     struct BTreeNode *children[MAX_CHILDREN];
     int n;
     int leaf;
@@ -42,5 +43,6 @@ int insertRecord(LSMTree *tree, int key, int value);
 int searchRecord(LSMTree *tree, int key, int *value);
 void flushMemTable(LSMTree *tree);
 void freeLSMTree(LSMTree *tree);
+int deleteRecord(LSMTree *tree, int key);
 
 #endif

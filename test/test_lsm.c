@@ -63,6 +63,43 @@ int main() {
         printf("Automatic flush successful!\n");
     }
 
+    // Test search inside SSTable
+    printf("\nTesting search inside SSTable...\n");
+
+    if (searchRecord(&tree, 50, &value)) {
+        printf("Key found in SSTable! Value = %d\n", value);
+    } else {
+        printf("Key not found in SSTable!\n");
+    }
+
+        // Test Delete with Tombstone
+    printf("\nTesting Delete with Tombstone...\n");
+
+    if (deleteRecord(&tree, 50)) {
+        printf("Key 50 deleted successfully!\n");
+    }
+
+    if (searchRecord(&tree, 50, &value)) {
+        printf("Error: Key 50 still exists! Value = %d\n", value);
+    } else {
+        printf("Success: Key 50 not found after deletion!\n");
+    }
+
+    // Test Tombstone Flush
+    printf("\nTesting Tombstone Flush...\n");
+
+    // Flush the MemTable containing the Tombstone
+    flushMemTable(&tree);
+
+    printf("Number of SSTables: %d\n", tree.levelCount);
+
+    // Verify that the deleted key is still invisible
+    if (searchRecord(&tree, 50, &value)) {
+        printf("Error: Deleted key 50 was found!\n");
+    } else {
+        printf("Success: Deleted key 50 remains invisible after Flush!\n");
+    }
+
     // Free memory
     freeLSMTree(&tree);
 
