@@ -53,3 +53,7 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+
+sstable_*.dat
+test_lsm.exe
