@@ -17,5 +17,8 @@ void insert(BTreeNode** root, int key);
 BTreeNode* search(BTreeNode* root, int key);
 void display(BTreeNode* root);
 void freeBtree(BTreeNode* root);
+void splitChild(BTreeNode* parent, int index, BTreeNode* fullChild);
+void insertNonFull(BTreeNode* node, int key);
+
 
 #endif
