@@ -4,6 +4,7 @@
 #include <string.h>
 #include "../include/lsm.h"
 
+<<<<<<< Updated upstream
 // Function prototypes
 BTreeNode *createNode(int leaf);
 BTreeNode *searchBTree(BTreeNode *node, int key);
@@ -21,14 +22,18 @@ static int insertRecordInternal(LSMTree *tree, int key,
 
 BTreeNode *createNode(int leaf) {
 
+=======
+// Create a new B-Tree node
+BTreeNode *createNode(int leaf) { //creation dune node si leaf=0 ila des children si 1 aucune children
+>>>>>>> Stashed changes
     BTreeNode *node = malloc(sizeof(BTreeNode));
 
-    if (node == NULL) {
+    if (node == NULL) { // si ram est plain neturn null
         return NULL;
     }
 
-    node->n = 0;
-    node->leaf = leaf;
+    node->n = 0; // la 1er node node ma3ndha htta key
+    node->leaf = leaf;  // node avec aucune children
 
     for (int i = 0; i < MAX_CHILDREN; i++) {
         node->children[i] = NULL;
@@ -41,6 +46,7 @@ BTreeNode *createNode(int leaf) {
     return node;
 }
 
+<<<<<<< Updated upstream
 // ========================================
 // 2. SEARCH INSIDE B-TREE
 // ========================================
@@ -48,30 +54,52 @@ BTreeNode *createNode(int leaf) {
 BTreeNode *searchBTree(BTreeNode *node, int key) {
 
     if (node == NULL) {
+=======
+"""
+La fonction createNode() permet de créer et d’initialiser 
+un nouveau nœud de l’arbre B-Tree en mémoire, 
+en définissant son nombre de clés, son type (feuille ou non) """
+
+
+// Search inside B-Tree
+BTreeNode *searchBTree(BTreeNode *node, int key) { //cherche key  et recupere adress node 
+    if (node == NULL) { //si ona vait pas un noeud 
+>>>>>>> Stashed changes
         return NULL;
     }
 
     int i = 0;
 
-    while (i < node->n && key > node->keys[i]) {
+    while (i < node->n && key > node->keys[i]) {   // comparer le key avec keys disponible
         i++;
     }
 
-    if (i < node->n && key == node->keys[i]) {
+    if (i < node->n && key == node->keys[i]) {  //si on trouve key on va recuperer node qui contien key
         return node;
     }
 
-    if (node->leaf) {
+    if (node->leaf) { //si ona dans node leaf et on trouve key  
         return NULL;
     }
 
     return searchBTree(node->children[i], key);
 }
 
+<<<<<<< Updated upstream
 // ========================================
 // 3. INITIALIZE LSM TREE
 // ========================================
 
+=======
+"""a fonction searchBTree() permet de rechercher une clé dans un arbre B-Tree.
+ Elle compare la clé recherchée avec les clés du nœud courant. Si la clé existe,
+  elle retourne le nœud correspondant. Sinon,
+   elle continue récursivement la recherche dans le fils approprié. 
+   Si la clé n'existe pas, elle retourne NUL"""
+
+   
+// Initialize LSM Tree
+>>>>>>> Stashed changes
 void initLSMTree(LSMTree *tree) {
 
     tree->memtable.root = NULL;
@@ -141,6 +169,7 @@ void splitChild(BTreeNode *parent, int index) {
     parent->n++;
 }
 
+<<<<<<< Updated upstream
 // ========================================
 // 5. INSERT INTO A NON-FULL NODE
 // ========================================
@@ -148,6 +177,17 @@ void splitChild(BTreeNode *parent, int index) {
 void insertNonFull(BTreeNode *node, int key,
                    int value, int deleted) {
 
+=======
+
+""" a fonction splitChild() permet de diviser un nœud enfant plein en deux nœuds. 
+Elle transfère la moitié des clés et des enfants vers un nouveau nœud,
+ puis elle remonte la clé médiane vers 
+ le parent afin de maintenir les propriétés du B-Tre"""
+
+
+// Insert into a non-full node
+void insertNonFull(BTreeNode *node, int key, int value) {
+>>>>>>> Stashed changes
     int i = node->n - 1;
 
     if (node->leaf) {

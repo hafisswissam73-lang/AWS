@@ -1,10 +1,9 @@
 
 #ifndef LSM_H
 #define LSM_H
-#define MEMTABLE_CAPACITY 100
-#define MAX_LEVELS 4
-#define T 3
-#define MAX_KEYS (2 * T - 1)
+#define MEMTABLE_CAPACITY 100 //capacity de memtable
+#define MAX_LEVELS 4           //4 les niveau chaque niveu peut contenir 0 ou 1 ou 3 des sstable
+#define MAX_KEYS (2 * T - 1) 
 #define MAX_CHILDREN (2 * T)
 
 // B-Tree Node
@@ -13,7 +12,7 @@ typedef struct BTreeNode {
     int values[MAX_KEYS];
     int deleted[MAX_KEYS];  // 0 = normal, 1 = Tombstone
     struct BTreeNode *children[MAX_CHILDREN];
-    int n;
+    int n;        // key disponible
     int leaf;
 } BTreeNode;
 
