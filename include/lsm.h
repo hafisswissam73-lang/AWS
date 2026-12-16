@@ -1,6 +1,8 @@
 
 #ifndef LSM_H
 #define LSM_H
+
+#include "wal.h"
 #define MEMTABLE_CAPACITY 100
 #define MAX_LEVELS 4
 #define T 3
@@ -35,6 +37,7 @@ typedef struct {
     MemTable memtable;
     SSTable levels[MAX_LEVELS];
     int levelCount;
+    WAL wal;                 // Write-Ahead Log (used by the Leader)
 } LSMTree;
 
 // Function declarations

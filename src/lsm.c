@@ -78,6 +78,10 @@ void initLSMTree(LSMTree *tree) {
     tree->memtable.size = 0;
     tree->levelCount = 0;
 
+    if (!walInit(&tree->wal, "leader.wal", 1)) {
+        printf("Warning: WAL could not be initialized!\n");
+    }
+
     for (int i = 0; i < MAX_LEVELS; i++) {
 
         tree->levels[i].filename[0] = '\0';
@@ -294,6 +298,16 @@ int insertRecord(LSMTree *tree, int key, int value) {
         return 0;
     }
 
+    int oldValue;
+    WALOperation operation = searchRecord(tree, key, &oldValue)
+                             ? WAL_UPDATE : WAL_INSERT;
+
+    /* WAL first: do not modify the LSM-Tree if journal writing fails. */
+    if (!walAppend(&tree->wal, operation, key, value, NULL)) {
+        printf("Error: operation was not applied because WAL write failed.\n");
+        return 0;
+    }
+
     return insertRecordInternal(tree, key, value, 0);
 }
 
@@ -381,7 +395,12 @@ int deleteRecord(LSMTree *tree, int key) {
         return 0;
     }
 
-    // Insert Tombstone
+    // Record DELETE in the WAL before inserting the Tombstone.
+    if (!walAppend(&tree->wal, WAL_DELETE, key, 0, NULL)) {
+        printf("Error: DELETE was not applied because WAL write failed.\n");
+        return 0;
+    }
+
     return insertRecordInternal(tree, key, 0, 1);
 }
 
@@ -515,6 +534,7 @@ void freeLSMTree(LSMTree *tree) {
     }
 
     freeBTree(tree->memtable.root);
+    walClose(&tree->wal);
 
     tree->memtable.root = NULL;
     tree->memtable.size = 0;
