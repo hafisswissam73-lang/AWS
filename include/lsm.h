@@ -33,19 +33,26 @@ typedef struct {
 } SSTable;
 
 // Main LSM Tree structure
+
 typedef struct {
     MemTable memtable;
     SSTable levels[MAX_LEVELS];
     int levelCount;
-    WAL wal;                 // Write-Ahead Log (used by the Leader)
+    WAL wal;
+    unsigned long long last_applied_lsn;
 } LSMTree;
 
 // Function declarations
 void initLSMTree(LSMTree *tree);
+int initLSMTreeWithWAL(LSMTree *tree,
+                       const char *walFilename,
+                       int reset);
 int insertRecord(LSMTree *tree, int key, int value);
 int searchRecord(LSMTree *tree, int key, int *value);
 void flushMemTable(LSMTree *tree);
 void freeLSMTree(LSMTree *tree);
 int deleteRecord(LSMTree *tree, int key);
+int createSnapshot(LSMTree *leader, const char *filename);
 
+int loadSnapshot(LSMTree *follower, const char *filename);
 #endif
