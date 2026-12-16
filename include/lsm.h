@@ -53,6 +53,13 @@ void flushMemTable(LSMTree *tree);
 void freeLSMTree(LSMTree *tree);
 int deleteRecord(LSMTree *tree, int key);
 int createSnapshot(LSMTree *leader, const char *filename);
-
 int loadSnapshot(LSMTree *follower, const char *filename);
+int applyReplicatedOperation(
+    LSMTree *tree,
+    WALOperation operation,
+    int key,
+    int value
+);
+
+
 #endif

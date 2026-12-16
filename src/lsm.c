@@ -423,6 +423,31 @@ int deleteRecord(LSMTree *tree, int key) {
     return insertRecordInternal(tree, key, 0, 1);
 }
 
+
+/* Apply a replicated operation without writing it again to WAL */
+int applyReplicatedOperation(
+    LSMTree *tree,
+    WALOperation operation,
+    int key,
+    int value
+) {
+    if (tree == NULL) {
+        return 0;
+    }
+
+    switch (operation) {
+        case WAL_INSERT:
+        case WAL_UPDATE:
+            return insertRecordInternal(tree, key, value, 0);
+
+        case WAL_DELETE:
+            return insertRecordInternal(tree, key, 0, 1);
+
+        default:
+            return 0;
+    }
+}
+
 // ========================================
 // 10. WRITE RECORDS IN SORTED ORDER
 // ========================================
