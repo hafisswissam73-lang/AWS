@@ -9,7 +9,7 @@
 #define T 3
 #define MAX_KEYS (2 * T - 1)
 #define MAX_CHILDREN (2 * T)
-
+#define L0_COMPACTION_THRESHOLD 4
 // B-Tree Node
 typedef struct BTreeNode {
     int keys[MAX_KEYS];
@@ -34,12 +34,12 @@ typedef struct {
 } SSTable;
 
 // Main LSM Tree structure
-
 typedef struct {
     MemTable memtable;
 
     SSTable sstables[MAX_SSTABLES];
     int sstableCount;
+    int next_sstable_id;  // Identifiant unique du prochain fichier
 
     WAL wal;
     unsigned long long last_applied_lsn;
@@ -63,6 +63,6 @@ int applyReplicatedOperation(
     int key,
     int value
 );
-
+int compactLevel(LSMTree *tree);
 
 #endif

@@ -86,6 +86,7 @@ int initLSMTreeWithWAL(LSMTree *tree,
 
     // Initialisation des SSTables
     tree->sstableCount = 0;
+    tree->next_sstable_id = 0;
     tree->last_applied_lsn = 0;
 
 for (int i = 0; i < MAX_SSTABLES; i++) {
@@ -703,6 +704,177 @@ for (int level = MAX_LEVELS - 1; level >= 0; level--) {
     return 1;
 }
 
+/* Comparer deux enregistrements selon leur clé */
+static int compareSnapshotRecords(const void *a, const void *b) {
+    const SnapshotRecord *r1 = a;
+    const SnapshotRecord *r2 = b;
+
+    if (r1->key < r2->key) return -1;
+    if (r1->key > r2->key) return 1;
+    return 0;
+}
+
+/* Compaction de L0 et L1 vers une nouvelle SSTable L1 */
+int compactLevel(LSMTree *tree) {
+
+    if (tree == NULL) {
+        return 0;
+    }
+
+    SnapshotRecord *records = NULL;
+    int count = 0;
+    int capacity = 0;
+
+    int selected[MAX_SSTABLES] = {0};
+    int hasL0 = 0;
+    int selectedCount = 0;
+
+    /* 1. Vérifier la présence de SSTables L0 */
+    for (int i = 0; i < tree->sstableCount; i++) {
+        if (tree->sstables[i].level == 0) {
+            hasL0 = 1;
+            break;
+        }
+    }
+
+    if (!hasL0) {
+        printf("No L0 SSTables to compact!\n");
+        return 1;
+    }
+
+    /* 2. Lire L1 avant L0 : L0 est plus récent */
+    for (int level = 1; level >= 0; level--) {
+
+        for (int i = 0; i < tree->sstableCount; i++) {
+
+            if (tree->sstables[i].level != level) {
+                continue;
+            }
+
+            selected[i] = 1;
+            selectedCount++;
+
+            FILE *file = fopen(tree->sstables[i].filename, "r");
+
+            if (file == NULL) {
+                printf("Cannot open %s\n",
+                       tree->sstables[i].filename);
+                free(records);
+                return 0;
+            }
+
+            int key, value, deleted;
+            int scanResult;
+
+            while ((scanResult = fscanf(
+                file, "%d %d %d", &key, &value, &deleted
+            )) == 3) {
+
+                if (!addSnapshotRecord(
+                    &records, &count, &capacity,
+                    key, value, deleted
+                )) {
+                    fclose(file);
+                    free(records);
+                    return 0;
+                }
+            }
+
+            if (scanResult != EOF || ferror(file)) {
+                fclose(file);
+                free(records);
+                printf("Invalid or unreadable SSTable!\n");
+                return 0;
+            }
+
+            fclose(file);
+        }
+    }
+
+    /* 3. Trier les enregistrements par clé */
+    if (count > 1) {
+    qsort(records, count, sizeof(SnapshotRecord),
+          compareSnapshotRecords);
+    }
+
+    /* 4. Créer la nouvelle SSTable */
+    char filename[100];
+
+    snprintf(filename, sizeof(filename),
+             "sstable_%d.dat", tree->next_sstable_id);
+
+    FILE *output = fopen(filename, "w");
+
+    if (output == NULL) {
+        free(records);
+        printf("Cannot create compacted SSTable!\n");
+        return 0;
+    }
+
+    int success = 1;
+
+    for (int i = 0; i < count; i++) {
+        if (fprintf(output, "%d %d %d\n",
+                    records[i].key,
+                    records[i].value,
+                    records[i].deleted) < 0) {
+            success = 0;
+            break;
+        }
+    }
+
+    if (fclose(output) != 0) {
+        success = 0;
+    }
+
+    free(records);
+
+    if (!success) {
+        remove(filename);
+        printf("Compaction write failed!\n");
+        return 0;
+    }
+
+    /* 5. Supprimer les anciennes SSTables L0 et L1 */
+    for (int i = 0; i < tree->sstableCount; i++) {
+        if (selected[i]) {
+            if (remove(tree->sstables[i].filename) != 0) {
+                printf("Warning: Cannot remove %s\n",
+                       tree->sstables[i].filename);
+            }
+        }
+    }
+
+    /* 6. Conserver les autres niveaux dans le tableau */
+    int writeIndex = 0;
+
+    for (int i = 0; i < tree->sstableCount; i++) {
+
+        if (!selected[i]) {
+            if (writeIndex != i) {
+                tree->sstables[writeIndex] = tree->sstables[i];
+            }
+            writeIndex++;
+        }
+    }
+
+    /* 7. Enregistrer la nouvelle SSTable dans L1 */
+    strcpy(tree->sstables[writeIndex].filename, filename);
+    tree->sstables[writeIndex].level = 1;
+    tree->sstables[writeIndex].recordCount = count;
+
+    tree->sstableCount = writeIndex + 1;
+    tree->next_sstable_id++;
+
+    printf("Compaction completed successfully!\n");
+    printf("New SSTable: %s\n", filename);
+    printf("Destination level: L1\n");
+    printf("Records after merge: %d\n", count);
+    printf("Old SSTables merged: %d\n", selectedCount);
+
+    return 1;
+}
+
 /* Charger le Snapshot dans le Follower */
 int loadSnapshot(LSMTree *follower, const char *filename) {
     if (follower == NULL || filename == NULL || filename[0] == '\0') {
@@ -841,8 +1013,9 @@ void flushMemTable(LSMTree *tree) {
 
     /* Générer un nom unique pour chaque SSTable */
     snprintf(filename, sizeof(filename),
-             "sstable_%d.dat", tree->sstableCount);
+         "sstable_%d.dat", tree->next_sstable_id);
 
+    tree->next_sstable_id++;
     FILE *file = fopen(filename, "w");
 
     if (file == NULL) {
@@ -877,6 +1050,19 @@ void flushMemTable(LSMTree *tree) {
 
     tree->memtable.root = NULL;
     tree->memtable.size = 0;
+    // Check whether automatic compaction is needed
+int level0Count = 0;
+
+for (int i = 0; i < tree->sstableCount; i++) {
+    if (tree->sstables[i].level == 0) {
+        level0Count++;
+    }
+}
+
+if (level0Count >= L0_COMPACTION_THRESHOLD) {
+    printf("\nAutomatic compaction triggered!\n");
+    compactLevel(tree);
+}
 
     printf("MemTable flushed successfully!\n");
     printf("SSTable created: %s\n", filename);
