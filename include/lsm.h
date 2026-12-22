@@ -5,6 +5,7 @@
 #include "wal.h"
 #define MEMTABLE_CAPACITY 100
 #define MAX_LEVELS 4
+#define MAX_SSTABLES 100
 #define T 3
 #define MAX_KEYS (2 * T - 1)
 #define MAX_CHILDREN (2 * T)
@@ -36,8 +37,10 @@ typedef struct {
 
 typedef struct {
     MemTable memtable;
-    SSTable levels[MAX_LEVELS];
-    int levelCount;
+
+    SSTable sstables[MAX_SSTABLES];
+    int sstableCount;
+
     WAL wal;
     unsigned long long last_applied_lsn;
 } LSMTree;

@@ -85,14 +85,14 @@ int initLSMTreeWithWAL(LSMTree *tree,
     tree->memtable.size = 0;
 
     // Initialisation des SSTables
-    tree->levelCount = 0;
+    tree->sstableCount = 0;
     tree->last_applied_lsn = 0;
 
-    for (int i = 0; i < MAX_LEVELS; i++) {
-        tree->levels[i].filename[0] = '\0';
-        tree->levels[i].level = i;
-        tree->levels[i].recordCount = 0;
-    }
+for (int i = 0; i < MAX_SSTABLES; i++) {
+    tree->sstables[i].filename[0] = '\0';
+    tree->sstables[i].level = -1;
+    tree->sstables[i].recordCount = 0;
+}
 
     // Initialisation du WAL
     if (!walInit(&tree->wal, walFilename, reset)) {
@@ -361,9 +361,17 @@ int searchRecord(LSMTree *tree, int key, int *value) {
     }
 
     // Search SSTables from newest to oldest
-    for (int i = tree->levelCount - 1; i >= 0; i--) {
+    // Search SSTables: L0 has the highest priority
+for (int level = 0; level < MAX_LEVELS; level++) {
 
-        FILE *file = fopen(tree->levels[i].filename, "r");
+    // Search newest SSTable first within the same level
+    for (int i = tree->sstableCount - 1; i >= 0; i--) {
+
+        if (tree->sstables[i].level != level) {
+            continue;
+        }
+
+        FILE *file = fopen(tree->sstables[i].filename, "r");
 
         if (file == NULL) {
             continue;
@@ -391,7 +399,7 @@ int searchRecord(LSMTree *tree, int key, int *value) {
 
         fclose(file);
     }
-
+}
     return 0;
 }
 
@@ -598,12 +606,22 @@ int createSnapshot(LSMTree *leader, const char *filename) {
     int capacity = 0;
 
     /* 1. Lire les SSTables de la plus ancienne à la plus récente */
-    for (int i = 0; i < leader->levelCount; i++) {
-        FILE *file = fopen(leader->levels[i].filename, "r");
+
+/* Commencer par les niveaux les moins prioritaires */
+for (int level = MAX_LEVELS - 1; level >= 0; level--) {
+
+    /* Dans chaque niveau, lire les anciennes SSTables d'abord */
+    for (int i = 0; i < leader->sstableCount; i++) {
+
+        if (leader->sstables[i].level != level) {
+            continue;
+        }
+
+        FILE *file = fopen(leader->sstables[i].filename, "r");
 
         if (file == NULL) {
             printf("Error: Cannot open SSTable %s\n",
-                   leader->levels[i].filename);
+                   leader->sstables[i].filename);
             free(records);
             return 0;
         }
@@ -631,6 +649,7 @@ int createSnapshot(LSMTree *leader, const char *filename) {
 
         fclose(file);
     }
+}
 
     /* 2. Ajouter la MemTable : ses données sont les plus récentes */
     if (!collectMemTable(
@@ -691,15 +710,12 @@ int loadSnapshot(LSMTree *follower, const char *filename) {
     }
 
     /* Le Follower doit être vide au moment de l'initialisation */
-    if (follower->levelCount != 0 ||
-        follower->memtable.root != NULL) {
+    if (follower->sstableCount != 0 ||
+    follower->memtable.root != NULL) {
         printf("Error: Follower is not empty!\n");
         return 0;
     }
 
-    if (MAX_LEVELS == 0) {
-        return 0;
-    }
 
     /* 1. Ouvrir le fichier Snapshot */
     FILE *input = fopen(filename, "r");
@@ -765,15 +781,15 @@ int loadSnapshot(LSMTree *follower, const char *filename) {
         return 0;
     }
 
-    /* 5. Enregistrer le fichier dans les SSTables du Follower */
-    snprintf(follower->levels[0].filename,
-             sizeof(follower->levels[0].filename),
-             "%s", followerFile);
+   /* 5. Enregistrer le fichier dans les SSTables du Follower */
+snprintf(follower->sstables[0].filename,
+         sizeof(follower->sstables[0].filename),
+         "%s", followerFile);
 
-    follower->levels[0].level = 0;
-    follower->levels[0].recordCount = recordCount;
-    follower->levelCount = 1;
+follower->sstables[0].level = 0;
+follower->sstables[0].recordCount = recordCount;
 
+follower->sstableCount = 1;
     /* 6. Mémoriser le dernier LSN du Snapshot */
     follower->last_applied_lsn = snapshotLSN;
 
@@ -811,30 +827,30 @@ void freeBTree(BTreeNode *node) {
 void flushMemTable(LSMTree *tree) {
 
     if (tree == NULL || tree->memtable.root == NULL) {
-
         printf("MemTable is empty! Nothing to flush.\n");
         return;
     }
 
-    if (tree->levelCount >= MAX_LEVELS) {
-
-        printf("Maximum number of levels reached!\n");
+    /* Vérifier la capacité maximale des SSTables */
+    if (tree->sstableCount >= MAX_SSTABLES) {
+        printf("Maximum number of SSTables reached!\n");
         return;
     }
 
     char filename[100];
 
+    /* Générer un nom unique pour chaque SSTable */
     snprintf(filename, sizeof(filename),
-             "sstable_%d.dat", tree->levelCount);
+             "sstable_%d.dat", tree->sstableCount);
 
     FILE *file = fopen(filename, "w");
 
     if (file == NULL) {
-
         printf("Error: Cannot create SSTable file!\n");
         return;
     }
 
+    /* Écrire les données triées dans la SSTable */
     int success = writeInOrder(tree->memtable.root, file);
 
     if (fclose(file) != 0) {
@@ -842,19 +858,21 @@ void flushMemTable(LSMTree *tree) {
     }
 
     if (!success) {
-
         printf("Error while writing SSTable!\n");
+        remove(filename);
         return;
     }
 
-    strcpy(tree->levels[tree->levelCount].filename, filename);
+    /* Enregistrer la nouvelle SSTable au niveau L0 */
+    int index = tree->sstableCount;
 
-    tree->levels[tree->levelCount].recordCount =
-        tree->memtable.size;
+    strcpy(tree->sstables[index].filename, filename);
+    tree->sstables[index].level = 0;
+    tree->sstables[index].recordCount = tree->memtable.size;
 
-    tree->levelCount++;
+    tree->sstableCount++;
 
-    // Clear MemTable after successful flush
+    /* Vider la MemTable après un Flush réussi */
     freeBTree(tree->memtable.root);
 
     tree->memtable.root = NULL;
@@ -862,7 +880,10 @@ void flushMemTable(LSMTree *tree) {
 
     printf("MemTable flushed successfully!\n");
     printf("SSTable created: %s\n", filename);
+    printf("SSTable level: L0\n");
+    printf("Total SSTables: %d\n", tree->sstableCount);
 }
+
 
 // ========================================
 // 13. FREE LSM TREE MEMORY

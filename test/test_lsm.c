@@ -56,8 +56,7 @@ int main() {
 
     printf("MemTable size after 100 records: %d\n",
            tree.memtable.size);
-
-    printf("Number of SSTables: %d\n", tree.levelCount);
+    printf("Number of SSTables: %d\n", tree.sstableCount);
 
     if (tree.memtable.root == NULL) {
         printf("Automatic flush successful!\n");
@@ -91,7 +90,7 @@ int main() {
     // Flush the MemTable containing the Tombstone
     flushMemTable(&tree);
 
-    printf("Number of SSTables: %d\n", tree.levelCount);
+    printf("Number of SSTables: %d\n", tree.sstableCount);
 
     // Verify that the deleted key is still invisible
     if (searchRecord(&tree, 50, &value)) {
