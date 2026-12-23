@@ -65,5 +65,5 @@ int applyReplicatedOperation(
     int value
 );
 int compactLevel(LSMTree *tree);
-
+int recoverLSMTree(LSMTree *tree);
 #endif

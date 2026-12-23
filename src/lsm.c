@@ -375,6 +375,89 @@ int applyReplicatedOperation(
     }
 }
 
+
+int recoverLSMTree(LSMTree *tree) {
+    if (tree == NULL || tree->wal.file == NULL) {
+        return 0;
+    }
+
+    FILE *file = fopen(tree->wal.filename, "r");
+
+    if (file == NULL) {
+        printf("Error: Cannot open WAL for recovery!\n");
+        return 0;
+    }
+
+    char line[256];
+    unsigned long long expectedLSN = 1;
+
+    while (fgets(line, sizeof(line), file) != NULL) {
+
+        /* Ignore an incomplete final record */
+        if (strchr(line, '\n') == NULL) {
+            if (!feof(file)) {
+                fclose(file);
+                return 0;
+            }
+            break;
+        }
+
+        unsigned long long lsn;
+        char operationName[16];
+        int key, value;
+        char extra;
+
+        int fields = sscanf(
+            line,
+            "%llu %15s %d %d %c",
+            &lsn,
+            operationName,
+            &key,
+            &value,
+            &extra
+        );
+
+        if (fields != 4 || lsn != expectedLSN) {
+            printf("Invalid WAL record or LSN sequence!\n");
+            fclose(file);
+            return 0;
+        }
+
+        WALOperation operation;
+
+        if (strcmp(operationName, "INSERT") == 0) {
+            operation = WAL_INSERT;
+        }
+        else if (strcmp(operationName, "UPDATE") == 0) {
+            operation = WAL_UPDATE;
+        }
+        else if (strcmp(operationName, "DELETE") == 0) {
+            operation = WAL_DELETE;
+        }
+        else {
+            printf("Unknown WAL operation!\n");
+            fclose(file);
+            return 0;
+        }
+
+        if (!applyReplicatedOperation(tree, operation, key, value)) {
+            printf("Recovery failed at LSN %llu\n", lsn);
+            fclose(file);
+            return 0;
+        }
+
+        tree->last_applied_lsn = lsn;
+        expectedLSN++;
+    }
+
+    fclose(file);
+
+    printf("Recovery completed successfully!\n");
+    printf("Last recovered LSN: %llu\n", tree->last_applied_lsn);
+
+    return 1;
+}
+
 /* ========================================
    10. WRITE RECORDS IN SORTED ORDER
    ======================================== */

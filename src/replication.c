@@ -165,3 +165,122 @@ int applyWALToFollower(Replication *replication) {
 
     return applied;
 }
+/* Background thread: synchronizes the follower automatically */
+static DWORD WINAPI replicationWorker(LPVOID parameter) {
+
+    Replication *replication = (Replication *)parameter;
+
+    while (1) {
+
+        EnterCriticalSection(&replication->mutex);
+
+        int result = applyWALToFollower(replication);
+
+        if (result >= 0) {
+            replication->state.last_applied_lsn =
+                replication->follower->last_applied_lsn;
+        }
+
+        LeaveCriticalSection(&replication->mutex);
+
+        DWORD waitResult =
+            WaitForSingleObject(replication->stopEvent, 500);
+
+        if (waitResult == WAIT_OBJECT_0) {
+
+            /* Final synchronization before stopping */
+            EnterCriticalSection(&replication->mutex);
+
+            int finalResult = applyWALToFollower(replication);
+
+            if (finalResult >= 0) {
+                replication->state.last_applied_lsn =
+                    replication->follower->last_applied_lsn;
+            }
+
+            LeaveCriticalSection(&replication->mutex);
+
+            break;
+        }
+
+        if (waitResult == WAIT_FAILED) {
+            break;
+        }
+    }
+
+    return 0;
+}
+
+
+/* Start asynchronous replication */
+int startReplication(Replication *replication) {
+
+    if (replication == NULL ||
+        replication->leader == NULL ||
+        replication->follower == NULL ||
+        replication->running) {
+        return 0;
+    }
+
+    InitializeCriticalSection(&replication->mutex);
+
+    replication->state.last_applied_lsn =
+        replication->follower->last_applied_lsn;
+
+    replication->stopEvent =
+        CreateEvent(NULL, TRUE, FALSE, NULL);
+
+    if (replication->stopEvent == NULL) {
+        DeleteCriticalSection(&replication->mutex);
+        return 0;
+    }
+
+    replication->thread =
+        CreateThread(
+            NULL,
+            0,
+            replicationWorker,
+            replication,
+            0,
+            NULL
+        );
+
+    if (replication->thread == NULL) {
+        CloseHandle(replication->stopEvent);
+        replication->stopEvent = NULL;
+
+        DeleteCriticalSection(&replication->mutex);
+        return 0;
+    }
+
+    replication->running = 1;
+
+    printf("Asynchronous replication started!\n");
+
+    return 1;
+}
+
+
+/* Stop asynchronous replication safely */
+void stopReplication(Replication *replication) {
+
+    if (replication == NULL || !replication->running) {
+        return;
+    }
+
+    SetEvent(replication->stopEvent);
+
+    WaitForSingleObject(replication->thread, INFINITE);
+
+    CloseHandle(replication->thread);
+    CloseHandle(replication->stopEvent);
+
+    replication->thread = NULL;
+    replication->stopEvent = NULL;
+
+    DeleteCriticalSection(&replication->mutex);
+
+    replication->running = 0;
+
+    printf("Asynchronous replication stopped!\n");
+}

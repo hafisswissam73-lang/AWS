@@ -4,6 +4,7 @@
 
 #include "lsm.h"
 #include "wal.h"
+#include <windows.h>
 
 typedef struct {
     unsigned long long last_applied_lsn;
@@ -12,10 +13,18 @@ typedef struct {
 typedef struct {
     LSMTree *leader;
     LSMTree *follower;
+
     ReplicationState state;
+
+    HANDLE thread;
+    HANDLE stopEvent;
+    CRITICAL_SECTION mutex;
+
+    int running;
 } Replication;
 
 int applyWALToFollower(Replication *replication);
+
 int applyLogicalOperation(
     Replication *replication,
     WALOperation operation,
@@ -23,5 +32,8 @@ int applyLogicalOperation(
     int key,
     int value
 );
+
+int startReplication(Replication *replication);
+void stopReplication(Replication *replication);
 
 #endif
