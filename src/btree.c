@@ -4,30 +4,38 @@
 
 //create a new B-TREE node
 BTreeNode* createNode(int leaf) {
-  BtreeNode* node= malloc(sizeof(BTreeNode));
+  BTreeNode* node= malloc(sizeof(BTreeNode));
   if (node == NULL) {
     return NULL;
   }
   node->n = 0;
   node->leaf = leaf;
-  for (int i = 0; i < MAX_CHIDREN; i++) {
+  for (int i = 0; i < MAX_CHILDREN; i++) {
     node->children[i] = NULL;
   }
   return node;
 }
 //Search for a key
 BTreeNode* search(BTreeNode* root, int key) {
-  if (root == NULL) {
-    return NULL;
-  }
-  int i = 0;
-  while (i < root->n && key ==root->keys[i]) {
-    i++;
-  }
-  if (i< root->n && key == root->keys[i]) {
-    return root;
-  }
-  return search(root->children[i], key);
+    if (root == NULL) {
+        return NULL;
+    }
+
+    int i = 0;
+
+    while (i < root->n && key > root->keys[i]) {
+        i++;
+    }
+
+    if (i < root->n && key == root->keys[i]) {
+        return root;
+    }
+
+    if (root->leaf) {
+        return NULL;
+    }
+
+    return search(root->children[i], key);
 }
 
 //display the B-TREE
@@ -321,6 +329,7 @@ static void fillChild(
 }
 
 // Delete a key from an internal node
+static void deleteFromNode(BTreeNode* node, int key);
 static void removeFromInternal(
     BTreeNode* node, int index) {
 
@@ -398,7 +407,7 @@ static void deleteFromNode(
 }
 
 // Public deletion function
-void deleteKey(BTreeNode** root, int key) {
+void deletekey(BTreeNode** root, int key){
 
     if (root == NULL || *root == NULL) {
         printf("Tree is empty!\n");
@@ -431,3 +440,16 @@ void deleteKey(BTreeNode** root, int key) {
     printf("Key %d deleted successfully!\n", key);
 }
 
+//free memory
+
+void freeBtree(BTreeNode* root){
+    if(root == NULL){
+        return;
+    }
+    if(!root->leaf){
+        for(int i = 0; i <= root->n; i++){
+            freeBtree(root->children[i]);
+        }
+    }
+    free(root);
+}

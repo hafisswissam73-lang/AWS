@@ -2,7 +2,7 @@
 #define BTREE_H
 
 #define T 3 
-#define MAX_KEYS (2 * t - 1 )
+#define MAX_KEYS (2 * T - 1 )
 #define MAX_CHILDREN (2 * T )
 
 typedef struct BTreeNode {
@@ -19,5 +19,5 @@ void display(BTreeNode* root);
 void freeBtree(BTreeNode* root);
 void splitChild(BTreeNode* parent, int index, BTreeNode* fullChild);
 void insertNonFull(BTreeNode* node, int key);
-void deletekey(BTreeNodee** root, int key);
+void deletekey(BTreeNode** root, int key);
 #endif
