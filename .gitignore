@@ -57,3 +57,10 @@ dkms.conf
 
 sstable_*.dat
 test_lsm.exe
+
+# Generated database files
+*.wal
+*.dat
+
+# Compiled executables
+*.exe
